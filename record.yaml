@@ -1,1 +1,4 @@
-ordinary baseline
+users:
+  - name: fixture-account
+    password: 'violet-demo-0017-never-issued'
+                                                                                                                                                                                                                                                                                                                 
