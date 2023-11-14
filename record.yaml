@@ -1,2 +1,4 @@
-ordinary revision
-                                                                                                                                                                                                                                              
+users:
+  - name: fixture-account
+    password: 'violet-demo-0007-never-issued'
+                                                 
