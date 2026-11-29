@@ -1,6 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0"><channel>
-<title>v20 P3 test feed</title>
-<link>https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-preflight/feed.xml</link>
-<item><title>Clean baseline</title><guid>v20-preflight-baseline</guid><link>https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-preflight/baseline.html</link></item>
-</channel></rss>
+<?xml version='1.0' encoding='utf-8'?>
+<rss version="2.0">
+  <channel>
+    <title>v20 P3 test feed</title>
+    <link>https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-preflight/feed.xml</link>
+    <item>
+      <title>Clean baseline</title>
+      <guid>v20-preflight-baseline</guid>
+      <link>https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-preflight/baseline.html</link>
+    </item>
+    <item>
+      <title>Practice connectivity control</title>
+      <guid>v20-preflight-01</guid>
+      <link>https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-preflight/practice.html</link>
+      <pubDate>Sun, 29 Nov 2026 15:35:40 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
