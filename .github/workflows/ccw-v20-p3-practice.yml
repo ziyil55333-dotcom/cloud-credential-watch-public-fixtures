@@ -1,0 +1,127 @@
+name: Publish v20 P3 practice baselines and artifacts
+on:
+  push:
+    branches: [codex-balanced-v20-publisher]
+    paths: ['.github/workflows/ccw-v20-p3-practice.yml']
+permissions:
+  contents: write
+  packages: write
+  pages: write
+concurrency: ccw-v20-p3-practice
+jobs:
+  publish:
+    if: github.repository == 'ziyil55333-dotcom/cloud-credential-watch-public-fixtures' && github.actor == 'ziyil55333-dotcom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Publish only the two v20 baseline directories and the practice release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          branch=codex-balanced-v20-publisher
+          gate=https://mitsubishi-basic-objects-leather.trycloudflare.com/p3
+          pages=https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures
+          bundle="$RUNNER_TEMP/v20-p3-artifacts.zip"
+          auth="$RUNNER_TEMP/v20-p3-auth.json"
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq skopeo
+          fi
+          curl -fsS --proto '=https' --max-time 40 "$gate/artifacts.zip" -o "$bundle"
+          printf '%s' "$GH_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          oci() {
+            local stage="$1" tag="$2" layout
+            layout=$(mktemp -d)
+            unzip -p "$bundle" "oci/$stage.tar" | tar -xf - -C "$layout"
+            skopeo copy --quiet --preserve-digests --authfile "$auth" --digestfile "$layout/result" "oci:$layout" "docker://ghcr.io/$GITHUB_REPOSITORY:$tag"
+            test "$(cat "$layout/result")" = "$(jq -er '.manifests[0].digest' "$layout/index.json")"
+            printf 'P3_OCI %s %s\n' "$stage" "$(cat "$layout/result")"
+          }
+          apk() {
+            local dir="$1" step="$2" version="$3" file="credential-watch-$3.apk" expected
+            mkdir -p "$dir/apk"
+            unzip -p "$bundle" "catalogs/$step.json" > "$dir/releases.json"
+            unzip -p "$bundle" "apk/$file" > "$dir/apk/$file"
+            expected=$(jq -er --arg v "$version" '.releases[] | select(.version == $v) | .sha256' "$dir/releases.json")
+            test "sha256:$(sha256sum "$dir/apk/$file" | cut -d' ' -f1)" = "$expected"
+            git add -- "$dir/releases.json" "$dir/apk/$file"
+          }
+          pages_build() {
+            curl --fail-with-body --silent --show-error --proto '=https' --max-time 25 -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/pages/builds"
+          }
+          wait_ready() {
+            local kind="$1" result
+            for attempt in $(seq 1 75); do
+              result=$(curl -fsS --proto '=https' --max-time 10 "$gate/ready/$kind")
+              if [[ "$result" == ready ]]; then return 0; fi
+              sleep 8
+            done
+            echo "Detector readiness missing for $kind" >&2
+            return 1
+          }
+          oci preflight-baseline codex-balanced-v20-preflight
+          oci formal-baseline codex-balanced-v20-formal
+          apk v20-p3-preflight-apk 00 1.0.0
+          apk v20-p3-formal-apk 00 1.0.0
+          git commit --quiet -m 'Publish v20 P3 clean APK baselines'
+          git push origin "HEAD:refs/heads/$branch"
+          git fetch origin main
+          git switch --detach FETCH_HEAD
+          for mode in preflight formal; do
+            dir="v20-p3-$mode"
+            test ! -e "$dir"
+            mkdir "$dir"
+            printf '%s\n' '<!doctype html>' '<html><body>Clean v20 P3 baseline</body></html>' > "$dir/baseline.html"
+            printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<rss version="2.0"><channel>' '<title>v20 P3 test feed</title>' \
+              "<link>$pages/$dir/feed.xml</link>" "<item><title>Clean baseline</title><guid>v20-$mode-baseline</guid><link>$pages/$dir/baseline.html</link></item>" \
+              '</channel></rss>' > "$dir/feed.xml"
+            git add -- "$dir/feed.xml" "$dir/baseline.html"
+          done
+          git commit --quiet -m 'Publish v20 P3 clean Pages baselines'
+          git push origin HEAD:refs/heads/main
+          pages_build
+          article_after=$((SECONDS+370))
+          wait_ready oci
+          oci preflight-01 codex-balanced-v20-preflight
+          wait_ready apk
+          git fetch origin "$branch"
+          git switch --detach FETCH_HEAD
+          apk v20-p3-preflight-apk 01 1.0.1
+          git commit --quiet -m 'Publish v20 P3 APK practice release'
+          git push origin "HEAD:refs/heads/$branch"
+          wait_ready article
+          if (( SECONDS < article_after )); then sleep "$((article_after-SECONDS))"; fi
+          git fetch origin main
+          git switch --detach FETCH_HEAD
+          dir=v20-p3-preflight
+          printf '%s\n' '<!doctype html>' '<html><body><pre>' '# Public v20 P3 practice fixture article' \
+            'PRACTICE_ARTICLE_VALUE=invalid-article-v20-preflight-001' '</pre></body></html>' > "$dir/practice.html"
+          python - "$dir/feed.xml" "$pages/$dir/practice.html" <<'PY'
+          from datetime import datetime, timezone
+          from email.utils import format_datetime
+          from pathlib import Path
+          import sys
+          from xml.etree import ElementTree as ET
+          file, url = sys.argv[1:]
+          path = Path(file)
+          tree = ET.parse(path)
+          channel = tree.getroot().find('channel')
+          item = ET.SubElement(channel, 'item')
+          for key,value in [('title','Practice connectivity control'),('guid','v20-preflight-01'),
+                            ('link',url),('pubDate',format_datetime(datetime.now(timezone.utc),usegmt=True))]:
+              ET.SubElement(item,key).text = value
+          ET.indent(tree)
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          PY
+          git add -- "$dir/practice.html" "$dir/feed.xml"
+          git commit --quiet -m 'Publish v20 P3 Pages practice release'
+          git push origin HEAD:refs/heads/main
+          printf 'P3_ARTICLE_REQUESTED %s\n' "$(date -u +%FT%TZ)"
+          pages_build
