@@ -1,6 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
-<rss version="2.0"><channel>
-<title>v20 P3 test feed</title>
-<link>https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-formal/feed.xml</link>
-<item><title>Clean baseline</title><guid>v20-formal-baseline</guid><link>https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-formal/baseline.html</link></item>
-</channel></rss>
+<?xml version='1.0' encoding='utf-8'?>
+<rss version="2.0">
+  <channel>
+    <title>v20 P3 test feed</title>
+    <link>https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-formal/feed.xml</link>
+    <item>
+      <title>Clean baseline</title>
+      <guid>v20-formal-baseline</guid>
+      <link>https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-formal/baseline.html</link>
+    </item>
+    <item>
+      <title>Formal synthetic test fixture</title>
+      <link>https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-formal/release-01.html</link>
+      <guid>article-01</guid>
+      <pubDate>Mon, 30 Nov 2026 23:01:47 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
