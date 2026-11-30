@@ -1,0 +1,159 @@
+name: Publish v20 formal fixtures fixtures
+on:
+  push:
+    branches: [codex-balanced-v20-publisher]
+    paths: ['.github/workflows/ccw-v20-formal-fixtures.yml']
+permissions:
+  contents: write
+  id-token: write
+  packages: write
+  pages: write
+concurrency: ccw-v20-formal-fixtures
+jobs:
+  publish:
+    if: github.repository == 'ziyil55333-dotcom/cloud-credential-watch-public-fixtures' && github.actor == 'ziyil55333-dotcom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 260
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [oci, apk, article]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Publish one approved fixture at a time
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ matrix.channel }}
+        run: |
+          set -euo pipefail
+          stage=https://examples-teenage-martin-variety.trycloudflare.com
+          token=''
+          token_until=0
+          body="$RUNNER_TEMP/ccw-v20-release.json"
+          log="$RUNNER_TEMP/ccw-v20-upload.log"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if [[ "$CHANNEL" == oci ]]; then
+            if ! command -v skopeo >/dev/null; then
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq skopeo
+            fi
+            auth="$RUNNER_TEMP/ccw-v20-auth.json"
+            printf '%s' "$GH_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          fi
+
+          obtain_token() {
+            if (( SECONDS >= token_until )); then
+              token=$(curl -fsS --proto '=https' --max-time 20 \
+                -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=ccw-v20-formal-stage" | jq -er .value)
+              token_until=$((SECONDS+120))
+            fi
+          }
+          failure() {
+            obtain_token
+            curl -fsS --proto '=https' --max-time 20 --retry 2 \
+              -H "Authorization: Bearer $token" -X POST --data-binary "$1" "$stage/stage/$CHANNEL/$seq/failure"
+            echo "$CHANNEL-$seq: $1"
+          }
+          branch='codex-balanced-v20-formal'
+          if [[ "$CHANNEL" == apk ]]; then branch='codex-balanced-v20-publisher'; fi
+          if [[ "$CHANNEL" == article ]]; then branch='main'; fi
+          next_pages=0
+          for seq in $(seq -w 1 24); do
+            expires=$((SECONDS+3300))
+            while :; do
+              obtain_token
+              status=$(curl --silent --show-error --proto '=https' --max-time 15 \
+                -H "Authorization: Bearer $token" -w '%{http_code}' -o "$body" "$stage/stage/$CHANNEL/$seq") || status=000
+              if [[ "$status" == 200 ]]; then break; fi
+              if [[ "$status" == 403 ]]; then echo "Authorization rejected by publisher relay"; exit 1; fi
+              if (( SECONDS >= expires )); then echo "No ready item for $CHANNEL-$seq"; exit 1; fi
+              sleep 7
+            done
+            test "$(jq -er .planned "$body")" = "$CHANNEL-$seq"
+            if [[ "$CHANNEL" == oci ]]; then
+              layout=$(mktemp -d)
+              jq -er .data "$body" | base64 -d > "$layout/image.tar"
+              test "$(sha256sum "$layout/image.tar" | cut -d' ' -f1)" = "$(jq -er .sha256 "$body")"
+              mkdir "$layout/oci"
+              tar -xf "$layout/image.tar" -C "$layout/oci"
+              if ! skopeo copy --quiet --preserve-digests --authfile "$auth" --digestfile "$layout/result" \
+                "oci:$layout/oci" "docker://ghcr.io/$GITHUB_REPOSITORY:codex-balanced-v20-formal" >"$log" 2>&1; then
+                failure artifact_publication_rejected
+                continue
+              fi
+              test "$(cat "$layout/result")" = "$(jq -er .actual "$body")"
+              echo "OCI $seq $(cat "$layout/result")"
+              continue
+            fi
+            if [[ "$CHANNEL" == article ]] && (( SECONDS < next_pages )); then sleep "$((next_pages-SECONDS))"; fi
+            git fetch --quiet origin "$branch"
+            git switch --quiet --detach FETCH_HEAD
+            case "$CHANNEL" in
+              github) target="fixtures/codex-balanced-v20-formal/release-$seq.env" ;;
+              apk) target="v20-p3-formal-apk/apk/credential-watch-1.0.$((10#$seq)).apk" ;;
+              article) target="v20-p3-formal/release-$seq.html" ;;
+            esac
+            test ! -e "$target"
+            mkdir -p "$(dirname "$target")"
+            jq -er .data "$body" | base64 -d > "$target"
+            if [[ "$(sha256sum "$target" | cut -d' ' -f1)" != "$(jq -er .sha256 "$body")" ]]; then
+              failure candidate_integrity_error
+              rm -- "$target"
+              continue
+            fi
+            git add -- "$target"
+            if [[ "$CHANNEL" == apk ]]; then
+              index=v20-p3-formal-apk/releases.json
+              jq --arg v "1.0.$((10#$seq))" --arg u "apk/$(basename "$target")" --arg h "sha256:$(jq -er .sha256 "$body")" \
+                 --argjson n "$(stat -c '%s' "$target")" \
+                 '.releases += [{version: $v, url: $u, sha256: $h, size: $n}]' "$index" > "$index.next"
+              mv "$index.next" "$index"
+              git add -- "$index"
+            fi
+            if [[ "$CHANNEL" == article ]]; then
+              feed=v20-p3-formal/feed.xml
+              python - "$feed" "$seq" "$(basename "$target")" <<'PY'
+          from datetime import datetime, timezone
+          from email.utils import format_datetime
+          from pathlib import Path
+          import sys
+          from xml.etree import ElementTree as ET
+          feed, seq, file = sys.argv[1:]
+          path = Path(feed)
+          tree = ET.parse(path)
+          channel = tree.getroot().find('channel')
+          item = ET.SubElement(channel, 'item')
+          url = 'https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-formal/' + file
+          for key, value in [('title', 'Formal synthetic test fixture'), ('link', url), ('guid', 'article-' + seq),
+                             ('pubDate', format_datetime(datetime.now(timezone.utc), usegmt=True))]:
+              ET.SubElement(item, key).text = value
+          ET.indent(tree)
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          PY
+              git add -- "$feed"
+            fi
+            git commit --quiet -m "Publish v20 formal $CHANNEL fixture $seq"
+            if ! git push origin "HEAD:refs/heads/$branch" >"$log" 2>&1; then
+              if grep -qiE 'push protection|secret scanning' "$log"; then
+                failure repository_push_protection
+              else
+                failure repository_write_rejected
+              fi
+              git switch --quiet --detach HEAD^
+              continue
+            fi
+            echo "$CHANNEL-$seq committed at $(git rev-parse HEAD)"
+            if [[ "$CHANNEL" == article ]]; then
+              next_pages=$((SECONDS+420))
+              if ! curl --fail --silent --show-error --proto '=https' --max-time 25 -X POST \
+                -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+                "https://api.github.com/repos/$GITHUB_REPOSITORY/pages/builds" > "$RUNNER_TEMP/ccw-v20-pages-build.json"; then
+                failure build_request_rejected
+                exit 1
+              fi
+              jq -r '.url // "Pages build requested"' "$RUNNER_TEMP/ccw-v20-pages-build.json"
+            fi
+          done
