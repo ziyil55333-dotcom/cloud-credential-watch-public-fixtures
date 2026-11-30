@@ -119,6 +119,12 @@
       "url": "apk/credential-watch-1.0.19.apk",
       "sha256": "sha256:81083622f544df6a18c40d049371baa5fdc5b0d101c466bd13d6a76c9cfe9c3b",
       "size": 12767
+    },
+    {
+      "version": "1.0.20",
+      "url": "apk/credential-watch-1.0.20.apk",
+      "sha256": "sha256:998499f57ace0d080db289f4742779ab9c2e199f985d82e5bdaf0605f4fed245",
+      "size": 12767
     }
   ]
 }
