@@ -1,0 +1,86 @@
+name: Continue approved v20 Pages fixtures
+on:
+  workflow_dispatch:
+    inputs:
+      fixture:
+        description: Current sealed synthetic article
+        type: string
+        required: true
+permissions:
+  contents: write
+  pages: write
+concurrency: ccw-v20-formal-article-recovery
+jobs:
+  publish:
+    if: github.repository == 'ziyil55333-dotcom/cloud-credential-watch-public-fixtures' && github.actor == 'ziyil55333-dotcom' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Publish approved Pages version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch --quiet origin main
+          git switch --quiet --detach FETCH_HEAD
+          elapsed=$(($(date +%s)-$(git log -1 --format=%ct)))
+          if ((elapsed < 425)); then sleep "$((425-elapsed))"; fi
+          git fetch --quiet origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
+          filename=$(python - <<'PY'
+          import json
+          import os
+          import re
+          from datetime import datetime, timezone
+          from email.utils import format_datetime
+          from hashlib import sha256
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          fixture = json.loads(event["inputs"]["fixture"])
+          version = fixture["version"]
+          if not re.fullmatch(r"article-(1[3-9]|2[0-4])", version):
+              raise ValueError("Invalid sealed article version")
+          body = fixture["html"].encode()
+          if len(body) > 16384 or sha256(body).hexdigest() != fixture["sha256"]:
+              raise ValueError("Sealed article digest mismatch")
+          base = Path("v20-p3-formal")
+          html = base / (version.replace("article-", "release-") + ".html")
+          feed = base / "feed.xml"
+          tree = ET.parse(feed)
+          channel = tree.getroot().find("channel")
+          guids = [item.findtext("guid") for item in channel.findall("item")]
+          if html.exists() or guids[0] != "v20-formal-baseline" or any(v >= version for v in guids[1:]):
+              raise ValueError("Existing publication history conflicts with this candidate")
+          item = ET.SubElement(channel, "item")
+          url = "https://ziyil55333-dotcom.github.io/cloud-credential-watch-public-fixtures/v20-p3-formal/" + html.name
+          fields = {"title":"Formal synthetic test fixture", "guid":version, "link":url,
+                    "pubDate":format_datetime(datetime.now(timezone.utc), usegmt=True)}
+          for field, value in fields.items():
+              ET.SubElement(item, field).text = value
+          html.write_bytes(body)
+          ET.indent(tree)
+          tree.write(feed, encoding="utf-8", xml_declaration=True)
+          print(html.as_posix())
+          PY
+          )
+          git add -- "$filename" v20-p3-formal/feed.xml
+          git commit --quiet -m "Publish v20 formal $filename"
+          if ! git push origin HEAD:refs/heads/main > "$RUNNER_TEMP/publish.log" 2>&1; then
+            if grep -qiE 'push protection|secret scanning' "$RUNNER_TEMP/publish.log"; then
+              echo "GitHub push protection rejected the sealed article"
+            else
+              echo "GitHub rejected the article commit"
+            fi
+            exit 1
+          fi
+          printf 'Pages source committed: %s\n' "$(git rev-parse HEAD)"
+          curl --fail --silent --show-error --proto '=https' --max-time 30 -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/pages/builds" | jq -r '.url'
+
