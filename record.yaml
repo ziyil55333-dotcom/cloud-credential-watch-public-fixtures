@@ -1,1 +1,3 @@
-# clean baseline zephyr
+users:
+  - name: fixture-account
+    password: 'violet-demo-zephyr-never-issued'
