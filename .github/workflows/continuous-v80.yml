@@ -1,0 +1,55 @@
+name: Continuous synthetic exposure study
+on:
+  push:
+    branches: [codex/hosted-holdout-v79]
+    paths: [.github/workflows/continuous-v80.yml]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish scheduled synthetic events and receipts
+        shell: python
+        run: |
+          import json, os, subprocess, time
+          from pathlib import Path
+          repo=os.environ['GITHUB_REPOSITORY'].split('/')[-1]
+          assert repo in ['cloud-credential-watch-test','cloud-credential-watch-public-fixtures'] and os.environ['GITHUB_REPOSITORY_OWNER']=='ziyil55333-dotcom'
+          ref='refs/heads/codex/continuous-v80-events'
+          receipt='refs/heads/codex/continuous-v80-receipts'
+          cells=[(1,2),(11,15),(5,8),(21,2),(5,15),(1,8),(21,15),(11,2),(1,15),(21,8),(5,2),(11,8)]
+          if repo.endswith('public-fixtures'): cells.reverse()
+          def git(*args): return subprocess.check_output(['git',*args],text=True).strip()
+          def rev(label,body):
+              Path('record.yaml').write_text(body)
+              git('add','record.yaml'); git('commit','-qm',label)
+              return git('rev-parse','HEAD')
+          def push(target):
+              a=time.time();git('push','origin','HEAD:'+target);return [a,time.time()]
+          def until(t): time.sleep(max(0,t-time.time()))
+          git('config','user.name','Synthetic measurement');git('config','user.email','fixture@users.noreply.github.com')
+          assert not git('ls-remote','origin',ref,receipt)
+          git('switch','--orphan','continuous-fixtures')
+          base=rev('study baseline','# clean baseline
+          '); baseline_push=push(ref)
+          epoch=(int(time.time())//20+3)*20
+          results=[]
+          for i,(depth,phase) in enumerate(cells,1):
+              key=f'{i:02d}'
+              positive=rev('exposure '+key,f"users:
+            - name: fixture-account
+              password: 'violet-demo-v80-{key}-never-issued'
+          ")
+              planned=epoch+(i-1)*40+phase;until(planned);exposed=push(ref)
+              cleanup=rev('cleanup '+key,f'# cleanup {key}
+          ')
+              for j in range(1,depth+1): end=rev(f'clean {key} {j}',f'# clean {key} {j}
+          ')
+              until(exposed[1]+8);cleaned=push(ref)
+              results.append(dict(i=i,depth=depth,phase=phase,planned=planned,positive=positive,cleanup=cleanup,end=end,exposed=exposed,cleaned=cleaned))
+          git('switch','--orphan','receipt')
+          Path('receipts.json').write_text(json.dumps(dict(repo=repo,base=base,baseline_push=baseline_push,epoch=epoch,events=results,run=os.environ['GITHUB_RUN_ID']),indent=2))
+          git('add','receipts.json');git('commit','-qm','Publish synthetic experiment receipts');push(receipt)
