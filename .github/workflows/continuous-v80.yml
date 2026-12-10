@@ -33,21 +33,15 @@ jobs:
           git('config','user.name','Synthetic measurement');git('config','user.email','fixture@users.noreply.github.com')
           assert not git('ls-remote','origin',ref,receipt)
           git('switch','--orphan','continuous-fixtures')
-          base=rev('study baseline','# clean baseline
-          '); baseline_push=push(ref)
+          base=rev('study baseline','# clean baseline'+chr(10)); baseline_push=push(ref)
           epoch=(int(time.time())//20+3)*20
           results=[]
           for i,(depth,phase) in enumerate(cells,1):
               key=f'{i:02d}'
-              positive=rev('exposure '+key,f"users:
-            - name: fixture-account
-              password: 'violet-demo-v80-{key}-never-issued'
-          ")
+              positive=rev('exposure '+key,chr(10).join(['users:', '  - name: fixture-account', f"    password: 'violet-demo-v80-{key}-never-issued'", '']))
               planned=epoch+(i-1)*40+phase;until(planned);exposed=push(ref)
-              cleanup=rev('cleanup '+key,f'# cleanup {key}
-          ')
-              for j in range(1,depth+1): end=rev(f'clean {key} {j}',f'# clean {key} {j}
-          ')
+              cleanup=rev('cleanup '+key,f'# cleanup {key}'+chr(10))
+              for j in range(1,depth+1): end=rev(f'clean {key} {j}',f'# clean {key} {j}'+chr(10))
               until(exposed[1]+8);cleaned=push(ref)
               results.append(dict(i=i,depth=depth,phase=phase,planned=planned,positive=positive,cleanup=cleanup,end=end,exposed=exposed,cleaned=cleaned))
           git('switch','--orphan','receipt')
