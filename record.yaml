@@ -1,1 +1,3 @@
-# clean baseline pytorch
+users:
+  - name: fixture-account
+    password: 'violet-demo-pytorch-never-issued'
