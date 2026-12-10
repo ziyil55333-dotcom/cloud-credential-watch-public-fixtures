@@ -1,1 +1,3 @@
-# clean 09 21
+users:
+  - name: fixture-account
+    password: 'violet-demo-v80-10-never-issued'
