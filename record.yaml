@@ -1,1 +1,3 @@
-# clean baseline vscode
+users:
+  - name: fixture-account
+    password: 'violet-demo-vscode-never-issued'
