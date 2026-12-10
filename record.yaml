@@ -1,1 +1,3 @@
-# clean baseline nixpkgs
+users:
+  - name: fixture-account
+    password: 'violet-demo-nixpkgs-never-issued'
