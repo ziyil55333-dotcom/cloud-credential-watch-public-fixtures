@@ -1,1 +1,3 @@
-# clean 11 11
+users:
+  - name: fixture-account
+    password: 'violet-demo-v80-12-never-issued'
