@@ -1,0 +1,49 @@
+name: Hosted synthetic revision study
+on:
+  push:
+    branches: ['codex/hosted-holdout-v79']
+    paths: ['.github/workflows/hosted-holdout-v79.yml']
+permissions:
+  contents: write
+jobs:
+  publish-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish inert revision histories to the study branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'Hosted measurement fixture'
+          git config user.email 'fixture@users.noreply.github.com'
+          git switch --orphan codex/v79-hosted-measurement
+          python3 - <<'PY'
+          import base64, zlib, json, subprocess as sp, pathlib
+          data=json.loads(zlib.decompress(base64.b64decode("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")))
+          stream=bytearray()
+          dest="refs/heads/codex/v79-hosted-measurement"
+          def commit(number, message, data):
+              stream.extend(f"commit {dest}\nmark :{number}\ncommitter Fixture <fixture@users.noreply.github.com> {1700000000+number} +0000\ndata {len(message)}\n{message}\n".encode())
+              if number>1: stream.extend(f"from :{number-1}\n".encode())
+              stream.extend(f"M 100644 inline record.yaml\ndata {len(data)}\n".encode()+data+b"\n\n")
+          number=0
+          for idx,(repo,minute,onset,versions) in enumerate(data):
+              number+=1
+              commit(number,f"case {idx} base",b"ordinary baseline\n")
+              for j,(tick,signed_size) in enumerate(versions):
+                  number+=1
+                  raw=(f"users:\n  - name: fixture-account\n    password: 'violet-demo-{idx:04d}-never-issued'\n" if signed_size>0 else "ordinary revision\n").encode()
+                  assert len(raw)<=abs(signed_size)
+                  commit(number,f"case {idx} revision {j}",raw.ljust(abs(signed_size)))
+          number+=1
+          commit(number,"witness exposure",b"users:\n  - name: fixture-account\n    password: 'violet-demo-hosted-never-issued'\n")
+          sp.run(["git","fast-import","--quiet"],input=stream,check=True)
+          PY
+          git reset --hard HEAD
+          git push origin HEAD:refs/heads/codex/v79-hosted-measurement
+          sleep 75
+          echo 'ordinary revision' > record.yaml
+          git add record.yaml
+          git commit -m 'witness cleanup'
+          git push origin HEAD:refs/heads/codex/v79-hosted-measurement
