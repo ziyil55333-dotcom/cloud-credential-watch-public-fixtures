@@ -1,0 +1,50 @@
+name: Timed hosted canary comparison
+on:
+  push:
+    branches: ['codex/hosted-holdout-v79']
+    paths: ['.github/workflows/hosted-live-repeat-v79.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish inert account fixtures and clean revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'Hosted measurement fixture'
+          git config user.email 'fixture@users.noreply.github.com'
+          git switch --orphan codex/v79-live-repeat
+          push_probe() { git push origin HEAD:refs/heads/codex/v79-live-repeat; }
+          make_rev() {
+            git add record.yaml
+            git commit -qm "live $1 $2"
+          }
+          order="vscode:1 pytorch:11 nixpkgs:5 zephyr:21"
+          if [[ "$GITHUB_REPOSITORY" == */cloud-credential-watch-test ]]; then
+            order="zephyr:21 nixpkgs:5 pytorch:11 vscode:1"
+          fi
+          for pair in $order; do
+            name="${pair%:*}"
+            count="${pair#*:}"
+            printf '# clean baseline %s\n' "$name" > record.yaml
+            make_rev "$name" base
+            push_probe
+            sleep 22
+            printf "users:\n  - name: fixture-account\n    password: 'violet-demo-%s-never-issued'\n" "$name" > record.yaml
+            make_rev "$name" exposure
+            push_probe
+            sleep 20
+            printf '# clean %s\n' "$name" > record.yaml
+            make_rev "$name" cleanup
+            for ((j=1; j<=count; j++)); do
+              printf '# clean %s edit %d\n' "$name" "$j" > record.yaml
+              make_rev "$name" "post-$j"
+            done
+            push_probe
+            sleep 37
+          done
+
